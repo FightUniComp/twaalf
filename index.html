@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- The page keeps a Spotify sign-in, so nothing but its own scripts may run here. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https://*.scdn.co https://*.spotifycdn.com; connect-src https://accounts.spotify.com https://api.spotify.com; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex">
+<title>Twaalf, proefdraaien</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="css/proef.css">
+<script type="module" src="js/proef.js"></script>
+</head>
+<body>
+<main>
+<h1>Proefdraaien</h1>
+<p class="lead">Drie korte proeven met je eigen Spotify. De uitslag bepaalt hoe de echte speler wordt gebouwd.</p>
+<noscript><p>Zet JavaScript aan om de proeven te doen.</p></noscript>
+
+<section>
+<h2>Inloggen</h2>
+<p id="login-uitleg">Je logt in op de pagina van Spotify zelf. Twaalf krijgt je wachtwoord niet te zien.</p>
+<p class="status" id="login-status" role="status"></p>
+<button class="pill" id="login" type="button">Inloggen bij Spotify</button>
+<button class="plain" id="logout" type="button" hidden>Uitloggen</button>
+</section>
+
+<section id="apparaat" hidden>
+<h2>Waar luister je?</h2>
+<p>Open de Spotify-app op je computer of telefoon. Het geluid komt daarvandaan.</p>
+<div id="devices" role="radiogroup" aria-label="Apparaat"></div>
+<p class="status" id="device-status" role="status"></p>
+<button class="pill" id="search" type="button">Zoek apparaten</button>
+</section>
+
+<section id="proef-album" hidden>
+<h2>Proef 1: een album starten</h2>
+<p>Kies een album. Het begint in je Spotify-app bij het eerste nummer.</p>
+<div class="covers" id="albums"></div>
+<p class="status" id="album-status" role="status"></p>
+<fieldset id="quality" hidden>
+<legend>Welke geluidskwaliteit laat Spotify zien?</legend>
+<p>Klik onder in de Spotify-app op de naam of het icoon van je apparaat. Klik in de lijst nog een keer op dat apparaat, dan staat de kwaliteit erbij.</p>
+<label><input type="radio" name="quality" value="Very High"> Very High (Zeer hoog)</label>
+<label><input type="radio" name="quality" value="Lossless"> Lossless</label>
+<label><input type="radio" name="quality" value="lager dan Very High"> Lager dan Very High</label>
+<label><input type="radio" name="quality" value="niet te vinden"> Ik kan het niet vinden</label>
+</fieldset>
+</section>
+
+<section id="proef-einde" hidden>
+<h2>Proef 2: het einde van de plaat</h2>
+<p>Na het laatste nummer van een lp hoort het stil te worden. Deze proef speelt de laatste tien seconden van je album en luistert of Spotify daarna stopt.</p>
+<p class="status" id="ending-status" role="status"></p>
+<button class="pill" id="ending" type="button">Speel het einde</button>
+</section>
+
+<section id="proef-podcast" hidden>
+<h2>Proef 3: een podcast starten</h2>
+<p>Kies een podcast. De proef probeert een aflevering te starten op 1 minuut. Dat duurt hooguit een halve minuut.</p>
+<div class="shows" id="shows"></div>
+<p class="status" id="podcast-status" role="status"></p>
+</section>
+
+<section id="uitslag" hidden>
+<h2>Uitslag</h2>
+<p>Kopieer de uitslag en plak hem in de chat met Claude.</p>
+<pre id="report" tabindex="0"></pre>
+<p class="status" id="copy-status" role="status"></p>
+<button class="pill" id="copy" type="button">Kopieer de uitslag</button>
+</section>
+</main>
+</body>
+</html>
