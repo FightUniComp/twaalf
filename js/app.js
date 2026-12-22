@@ -358,10 +358,23 @@ function App() {
   </div>`;
 }
 
+// A browser can report that an element lost the focus while it is being taken away, which asks for a new drawing
+// in the middle of this one. That one has to wait, or the screen ends up in the wrong place.
+let drawing = false, again = false;
 function draw() {
-  const { current: deck, last } = player;
-  document.title = deck?.playing ? `${last === 'lp' ? trackAt(deck.item, placeOf(deck)).name : deck.episode.name}, ${deck.item.title}` : 'Twaalf';
-  render(html`<${App} />`, root);
+  again = true;
+  if (drawing) return;
+  drawing = true;
+  try {
+    while (again) {
+      again = false;
+      const { current: deck, last } = player;
+      document.title = deck?.playing ? `${last === 'lp' ? trackAt(deck.item, placeOf(deck)).name : deck.episode.name}, ${deck.item.title}` : 'Twaalf';
+      render(html`<${App} />`, root);
+    }
+  } finally {
+    drawing = false;
+  }
 }
 
 // The address decides what is shown, so the back button of the browser works.

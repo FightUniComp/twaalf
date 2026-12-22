@@ -61,6 +61,7 @@ function scene(name, { signedIn = true, on = shelf(), width = 1200, height = 860
         },
       });
       assert.deepEqual(errors, []);
+      assert.deepEqual(await page.locator('#app > *, .app > *').evaluateAll((all) => all.map((element) => element.localName).filter((name) => name !== 'aside')), ['div', 'main'], 'one screen, in its place');
     } finally {
       await context.close();
     }
