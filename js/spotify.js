@@ -14,7 +14,7 @@ const TOKENS = 'twaalf.tokens';
 const PENDING = 'twaalf.signin';
 
 // Must match a Redirect URI in the Spotify dashboard to the letter, including the last slash.
-const HOME = location.origin + location.pathname.replace(/index\.html$/, '');
+const HOME = location.origin + location.pathname.replace(/[^/]*$/, '');
 
 export class SpotifyError extends Error {
   constructor(status, reason, message = reason) {
@@ -110,7 +110,8 @@ async function send(url, options) {
 
 async function call(method, path, { query, body } = {}, tries = 0, rejected) {
   const access = await accessToken(rejected);
-  const response = await send(`${API}${path}${query ? `?${new URLSearchParams(query)}` : ''}`, {
+  const given = Object.entries(query ?? {}).filter(([, value]) => value !== undefined);
+  const response = await send(`${API}${path}${given.length ? `?${new URLSearchParams(given)}` : ''}`, {
     method,
     headers: { Authorization: `Bearer ${access}`, ...(body && { 'Content-Type': 'application/json' }) },
     body: body && JSON.stringify(body),
@@ -126,12 +127,11 @@ async function call(method, path, { query, body } = {}, tries = 0, rejected) {
   throw new SpotifyError(response.status, reason, message);
 }
 
-export const profile = () => call('GET', '/me');
-export const devices = async () => (await call('GET', '/me/player/devices')).devices.filter((device) => device.id && !device.is_restricted);
-export const savedAlbums = async (limit) => (await call('GET', '/me/albums', { query: { limit } })).items.map((item) => item.album);
-export const savedShows = async (limit) => (await call('GET', '/me/shows', { query: { limit } })).items.map((item) => item.show);
+export const devices = async () => (await call('GET', '/me/player/devices')).devices;
+export const savedAlbums = async (limit, offset = 0) => (await call('GET', '/me/albums', { query: { limit, offset } })).items.map((item) => item.album);
+export const savedShows = async (limit, offset = 0) => (await call('GET', '/me/shows', { query: { limit, offset } })).items.map((item) => item.show);
 export const episodes = async (show, limit) => (await call('GET', `/shows/${show}/episodes`, { query: { limit } })).items.filter(Boolean);
-export const albumTrack = async (album, index) => (await call('GET', `/albums/${album}/tracks`, { query: { limit: 1, offset: index } })).items[0];
+export const albumTracks = async (album, limit, offset) => (await call('GET', `/albums/${album}/tracks`, { query: { limit, offset } })).items;
 
 // What is playing now, or null when nothing is.
 export const playback = () => call('GET', '/me/player', { query: { additional_types: 'track,episode' } });
@@ -139,6 +139,7 @@ export const play = (device_id, body) => call('PUT', '/me/player/play', { query:
 export const pause = (device_id) => call('PUT', '/me/player/pause', { query: { device_id } });
 export const seek = (device_id, position_ms) => call('PUT', '/me/player/seek', { query: { device_id, position_ms } });
 export const queue = (device_id, uri) => call('POST', '/me/player/queue', { query: { device_id, uri } });
+export const transfer = (device_id, play) => call('PUT', '/me/player', { body: { device_ids: [device_id], play } });
 export const next = (device_id) => call('POST', '/me/player/next', { query: { device_id } });
 
 // A record has no shuffle and no repeat, so switch off whatever was left on.
