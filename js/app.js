@@ -4,7 +4,7 @@ import * as spotify from './spotify.js';
 import { PLACES, browse, episodesOf, place, readShelf, take } from './library.js';
 import { Player, placeOf, trackAt } from './player.js';
 import { isDark } from './colour.js';
-import { BACK, PAUSE, PLAY, PLUS, FIRST, Cassette, Icon, LittleTape, Sleeve, SpotifyLogo, Turntable, angleAt, angleTo, partAt } from './drawing.js';
+import { BACK, PAUSE, PLAY, PLUS, FIRST, Cassette, Icon, LittleTape, SpotifyLogo, Turntable, angleAt, angleTo, partAt } from './drawing.js';
 
 const root = document.getElementById('app');
 const view = { page: 'shelf', tab: 'albums', id: null, slot: 0 }; // what the address says
@@ -18,6 +18,7 @@ const state = {
   episodes: {}, // by podcast
   taking: null, // what is on its way to the shelf
   hand: null, // the hand on the arm
+  way: false, // whether the record is on its way from its sleeve to the turntable
   refused: null, // why signing in went wrong
 };
 const player = new Player(draw);
@@ -216,8 +217,13 @@ function letGo(meant) {
 }
 
 function putOn(album) {
-  state.note = '';
+  Object.assign(state, { note: '', way: true });
   player.putOn(album);
+}
+
+function arrived() {
+  state.way = false;
+  draw();
 }
 
 function pickTrack(album, track) {
@@ -231,8 +237,9 @@ const Playing = ({ rest }) => (player.device ? html`Playing on <a href="#/where"
 function Album({ album }) {
   const lp = player.lp?.item.id === album.id ? player.lp : null, pos = lp ? placeOf(lp) : 0, now = lp?.down ? trackAt(album, pos) : null;
   const hint = !lp ? (player.lp ? `This takes ${player.lp.item.title} off the turntable.` : 'Then lower the needle yourself.') : lp.playing ? html`<${Playing} rest="Drag the arm to move through the record." />` : 'Or drag the arm onto the record.';
+  if (lp?.down || state.hand) state.way = false; // no need to wait for the record before the needle can come down
   return html`<${Open} item=${album} by="${[album.artist, album.year, minutes(album.len)].filter(Boolean).join(', ')}" problem=${lp && player.last === 'lp' && player.problem} hint=${hint}
-    machine=${lp ? html`<${Turntable} album=${album} angle=${armAngle()} held=${!!state.hand?.moved || (lp.down && !lp.playing)} still=${!!state.hand} turning=${lp.playing} arm=${arm} />` : html`<${Sleeve} album=${album} />`}
+    machine=${html`<${Turntable} album=${album} where=${!lp ? 'sleeve' : state.way ? 'way' : 'on'} arrived=${arrived} angle=${armAngle()} held=${!!state.hand?.moved || (lp?.down && !lp.playing)} still=${!!state.hand} turning=${lp?.playing} arm=${arm} />`}
     steps=${html`<button class="step" type="button" onClick=${() => (lp ? needle() : putOn(album))}>${!lp ? 'Put the record on' : lp.playing ? 'Lift the needle' : 'Lower the needle'}</button>`}>
     ${album.tracks.map((track) => html`<${Line} key=${track.uri} name=${track.name} time=${clock(track.len)} on=${track === now} pos=${pos - track.at} len=${track.len} onClick=${() => pickTrack(album, track)} />`)}
   </${Open}>`;
@@ -358,8 +365,6 @@ function App() {
   </div>`;
 }
 
-// A browser can report that an element lost the focus while it is being taken away, which asks for a new drawing
-// in the middle of this one. That one has to wait, or the screen ends up in the wrong place.
 // A phone shows a strip above and below the page. They take the colour of what is on the screen.
 function paintEdges() {
   const ground = !spotify.signedIn() ? '#e4572e' : view.page === 'open' ? shown()?.ground : null;
@@ -368,6 +373,8 @@ function paintEdges() {
   document.querySelector('meta[name=theme-color]').content = ground ?? '#ffffff';
 }
 
+// A browser can report that an element lost the focus while it is being taken away, which asks for a new drawing
+// in the middle of this one. That one has to wait, or the screen ends up in the wrong place.
 let drawing = false, again = false;
 function draw() {
   again = true;
@@ -392,7 +399,7 @@ function follow() {
   if (tab === 'where') Object.assign(view, { page: 'where', id: null });
   else Object.assign(view, { tab: tab === 'podcasts' ? 'podcasts' : 'albums', page: what === 'add' ? 'add' : what ? 'open' : 'shelf', id: what ?? null, slot: clamp(Number(slot) || 0, 0, PLACES[tab === 'podcasts' ? 'podcasts' : 'albums'] - 1) });
   if (view.page === 'open' && !shown()) Object.assign(view, { page: 'shelf', id: null });
-  Object.assign(state, { over: null, note: '', query: '', hand: null });
+  Object.assign(state, { over: null, note: '', query: '', hand: null, way: false });
   draw();
   if (!spotify.signedIn()) return;
   scrollTo(0, 0);

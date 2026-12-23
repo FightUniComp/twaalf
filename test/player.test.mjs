@@ -171,6 +171,52 @@ describe('Twaalf', { concurrency: 6 }, () => {
     assert.ok(Math.abs(spotify.orders('/me/player/play')[1].body.position_ms - stopped) < 700, 'where it stopped');
   });
 
+  scene('slides the record out of its sleeve, and leaves the cover alone', { on: shelf(TWO), width: 390, height: 760 }, async ({ page, press, follow }) => {
+    // Holds the record still so many milliseconds after it began to move, and tells what there is to see.
+    const at = (moment) => page.evaluate((ms) => {
+      for (const move of document.getAnimations().filter(({ animationName }) => animationName !== 'turn')) Object.assign(move, { currentTime: ms }).pause();
+      const box = (name) => {
+        const drawing = document.querySelector(name);
+        return drawing && getComputedStyle(drawing).visibility === 'visible' ? Object.values(drawing.getBoundingClientRect().toJSON()).slice(0, 4).map(Math.round) : null;
+      };
+      return { record: box('.vinyl')[0], cover: box('.cover'), stand: box('.stand'), arm: !!box('.arm'), width: document.scrollingElement.scrollWidth };
+    }, moment);
+    await follow('Paper Motorway by Artist 1');
+    const { x, width } = await page.locator('.scene').boundingBox(), place = (units) => Math.round(x + (units / 120) * width);
+    const inside = await at(0), waiting = await at(749), { cover } = inside;
+    assert.equal(inside.record, place(0), 'behind the cover');
+    assert.equal(waiting.record, place(22), 'looking out of the sleeve');
+    assert.deepEqual(waiting.cover, cover);
+
+    await press('Put the record on');
+    const film = [];
+    for (const moment of [0, 300, 550, 554, 800, 1199]) film.push(await at(moment));
+    assert.deepEqual(film.slice(0, 3).map((shot) => [shot.cover, shot.stand, shot.arm]), Array(3).fill([cover, null, false]), 'first the sleeve, which does not move');
+    assert.deepEqual(film.slice(3).map((shot) => [shot.cover, shot.stand, shot.arm]), Array(3).fill([null, film[3].stand, true]), 'then the turntable, with the cover next to it');
+    assert.equal(film[0].record, waiting.record, 'on from where it was');
+    assert.ok(film[1].record > film[0].record && film[2].record > film[1].record, 'out of the sleeve');
+    assert.ok(film[2].record > place(60) && Math.abs(film[3].record - film[2].record) < 2, 'all the way');
+    assert.ok(film[4].record < film[3].record && Math.abs(film[5].record - place(0)) < 2, 'and onto the turntable');
+    assert.ok([waiting, ...film].every((shot) => shot.width === 390), 'without making the page wider');
+    await page.evaluate(() => document.getAnimations().filter(({ animationName }) => animationName !== 'turn').forEach((move) => move.finish()));
+    await page.locator('.scene.on').waitFor();
+    assert.equal(await page.locator('.cover').count(), 0);
+
+    await follow('Back to the shelf');
+    await follow('Low Tide Radio by Artist 0');
+    await press('Put the record on');
+    await press('Lower the needle');
+    assert.ok(await page.locator('.scene.on .arm').isVisible() && (await armAngle(page)) > 0, 'the needle does not have to wait');
+
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await follow('Back to the shelf');
+    await follow('Paper Motorway by Artist 1');
+    await page.locator('.scene.sleeve').waitFor();
+    assert.equal((await at(0)).record, place(22));
+    await press('Put the record on');
+    assert.deepEqual(await at(0), { ...film[3], record: place(0) }, 'at once for who wants no movement');
+  });
+
   scene('follows the arm', { on: shelf(TWO) }, async ({ page, spotify, press, follow, until }) => {
     await follow('Low Tide Radio by Artist 0');
     await press('Put the record on');

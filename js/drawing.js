@@ -3,8 +3,8 @@ import { html } from '../vendor/preact-htm.js';
 import { isDark } from './colour.js';
 
 const circle = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0z`;
-const rings = (x) => [22, 25, 28, 31, 34, 37, 40, 43].map((r) => circle(x, 50, r)).join('');
-const GROOVES = rings(50), GROOVES_IN_SLEEVE = rings(72);
+const HOLE = circle(50, 50, 1.5); // a real one, so the spindle comes into sight once the record lies on it
+const GROOVES = [22, 25, 28, 31, 34, 37, 40, 43].map((r) => circle(50, 50, r)).join('');
 const GRILLE = Array.from({ length: 22 }, (_, i) => `M${26 + i * 4} 84v10`).join('');
 const teeth = (x) => Array.from({ length: 6 }, (_, i) => {
   const at = (r, turn) => `${(x + r * Math.cos((i * Math.PI) / 3 + turn)).toFixed(2)} ${(40.5 + r * Math.sin((i * Math.PI) / 3 + turn)).toFixed(2)}`;
@@ -35,7 +35,7 @@ function label({ title, artist, ground, ink }) {
   const short = title.replace(/\s*[([].*$|\s+-\s.*(remaster|edition|version|deluxe).*$/i, '') || title; // no room for "(2011 Remaster)"
   const name = halve(short), by = artist.length > 20 ? halve(artist) : [artist, ''], [paper, print] = isDark(ground) ? [ink, ground] : [ground, ink];
   const big = size(3.8, 36, 44, name), small = size(2.8, 42, 34, by);
-  return html`<circle cx="50" cy="50" r="16" fill=${paper} />
+  return html`<path d="${circle(50, 50, 16)}${HOLE}" fill=${paper} fill-rule="evenodd" />
 <circle cx="50" cy="50" r="14.8" fill="none" stroke=${print} stroke-width="0.25" />
 <g fill=${print} text-anchor="middle">
 <text x="50" y="42.6" font-size=${big} font-weight="700">${name[0]}</text><text x="50" y="46.6" font-size=${big} font-weight="700">${name[1]}</text>
@@ -43,26 +43,31 @@ function label({ title, artist, ground, ink }) {
 </g>`;
 }
 
-const Cover = ({ src, x, y, side, id }) => html`<clipPath id=${id}><rect x=${x} y=${y} width=${side} height=${side} rx="0.9" /></clipPath>
-<image href=${src} x=${x} y=${y} width=${side} height=${side} clip-path="url(#${id})" />
-<rect x=${x} y=${y} width=${side} height=${side} rx="0.9" fill="none" stroke="var(--edge)" stroke-width="0.4" />`;
+// The rectangle under the picture is the empty sleeve you see while the picture is still loading.
+const Cover = ({ name, src, x, y, side }) => html`<g class=${name}>
+<clipPath id=${name}><rect x=${x} y=${y} width=${side} height=${side} rx="0.9" /></clipPath>
+<rect x=${x} y=${y} width=${side} height=${side} rx="0.9" fill="var(--ground)" />
+<image href=${src} x=${x} y=${y} width=${side} height=${side} clip-path="url(#${name})" />
+<rect x=${x} y=${y} width=${side} height=${side} rx="0.9" fill="none" stroke="var(--edge)" stroke-width="0.4" />
+</g>`;
+const Layer = ({ name, children, ...more }) => html`<svg class="layer ${name}" viewBox="0 0 120 100" ...${more}>${children}</svg>`;
 
-export const Sleeve = ({ album }) => html`<svg class="scene" viewBox="0 0 120 100" role="img" aria-label="${album.title} by ${album.artist}, in its sleeve">
-<circle cx="72" cy="50" r="46" fill="#161616" stroke="var(--edge)" stroke-width="0.6" />
-<path d=${GROOVES_IN_SLEEVE} fill="none" stroke="#3a3a3a" stroke-width="0.35" />
-<${Cover} src=${album.large} x="0.5" y="0.5" side="99" id="sleeve" />
-</svg>`;
-
+// `where` says where the record is: in its 'sleeve', on its 'way' to the turntable, or 'on' it. The style sheet moves it.
+// The cover itself stays still and whole, because Spotify does not allow artwork to be animated or covered.
 // `angle` is where the arm is, `held` whether a hand or the lift keeps it above the record.
-export const Turntable = ({ album, angle, held, still, turning, arm }) => html`<svg class="scene" viewBox="0 0 120 100" role="img" aria-label="${album ? `${album.title} by ${album.artist}, on the turntable` : 'An empty turntable'}">
+export const Turntable = ({ album, where = 'on', arrived, angle, held, still, turning, arm }) => html`<div class="scene ${where}" role="img" aria-label=${!album ? 'An empty turntable' : `${album.title} by ${album.artist}, ${where === 'sleeve' ? 'in its sleeve' : 'on the turntable'}`}>
+${where !== 'sleeve' && html`<${Layer} key="platter" name="platter">
 <circle cx="50" cy="50" r="49" fill="var(--edge)" />
-<circle cx="50" cy="50" r="46" fill="#161616" />
+<circle cx="50" cy="50" r="1.3" fill="#f4f4f4" stroke="#161616" stroke-width="0.4" />
+</${Layer}>`}
+<${Layer} key="vinyl" name="vinyl" onAnimationEnd=${arrived}>
+<path class="rim" d="${circle(50, 50, 46)}${HOLE}" fill="#161616" fill-rule="evenodd" />
 <path d=${GROOVES} fill="none" stroke="#303030" stroke-width="0.35" />
 ${album && html`<path d=${album.tracks.slice(1).map((track) => circle(50, 50, +(OUTER - ((OUTER - INNER) * track.at) / album.len).toFixed(2))).join('')} fill="none" stroke="#6b6b6b" stroke-width="0.45" />`}
 <path d="M50 50L78 13.5A46 46 0 0 1 92 31zM50 50L22 86.5A46 46 0 0 1 8 69z" fill="#fff" opacity="0.09" />
 <g class=${turning ? 'disc turning' : 'disc'}>${label(album ?? { title: 'Twaalf', artist: '', ground: '#ffffff', ink: '#111111' })}</g>
-<circle cx="50" cy="50" r="1.3" fill="#f4f4f4" stroke="#161616" stroke-width="0.4" />
-${album && html`<${Cover} src=${album.cover} x="99" y="79.5" side="20" id="stand" />`}
+</${Layer}>
+${where !== 'sleeve' && html`<${Layer} key="works" name="works">
 <circle cx="108" cy="14" r="7" fill="var(--ink)" />
 <g class=${still ? 'arm still' : 'arm'} style=${{ transform: `rotate(${angle.toFixed(2)}deg)` }} ...${arm}>
 <path d="M108 6V80" fill="none" stroke="transparent" stroke-width="16" />
@@ -72,7 +77,12 @@ ${album && html`<${Cover} src=${album.cover} x="99" y="79.5" side="20" id="stand
 <path d="M105.5 67h5l-.6 10h-3.8z" fill="#e9e9e9" stroke="#161616" stroke-width="0.6" />
 </g>
 <circle cx="108" cy="14" r="3" fill="var(--ground)" />
-</svg>`;
+</${Layer}>`}
+${album && html`<${Layer} key="covers" name="covers">
+${where !== 'sleeve' && html`<${Cover} key="stand" name="stand" src=${album.cover} x="99" y="79.5" side="20" />`}
+${where !== 'on' && html`<${Cover} key="cover" name="cover" src=${album.large} x="0.5" y="0.5" side="99" />`}
+</${Layer}>`}
+</div>`;
 
 // `done` is the part of the tape that has been played, from 0 to 1.
 export const Cassette = ({ show, name, inside, turning, done }) => html`<svg class="scene" viewBox="0 0 120 100" role="img" aria-label="Cassette of ${show.title}, ${inside ? 'in the player' : 'not in the player yet'}">
