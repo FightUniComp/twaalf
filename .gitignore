@@ -1,2 +1,5 @@
 node_modules/
 __pycache__/
+ios/*.xcodeproj
+ios/Twaalf/Info.plist
+ios/build

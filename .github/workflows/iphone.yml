@@ -1,0 +1,37 @@
+# Tests the iPhone app and builds Twaalf.ipa. Unsigned: the program that puts it on a phone signs it.
+name: iPhone app
+on:
+  push:
+    paths: ['ios/**', '.github/workflows/iphone.yml']
+permissions:
+  contents: read
+jobs:
+  app:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: xcodegen
+        working-directory: ios
+      - name: Build Twaalf.ipa
+        working-directory: ios
+        run: |
+          xcodebuild -project Twaalf.xcodeproj -target Twaalf -configuration Release -sdk iphoneos SYMROOT="$PWD/build" CODE_SIGNING_ALLOWED=NO | tail -40
+          mkdir Payload && cp -R build/Release-iphoneos/Twaalf.app Payload/
+          zip -qry Twaalf.ipa Payload && unzip -l Twaalf.ipa
+      - uses: actions/upload-artifact@v4
+        with: { name: Twaalf, path: ios/Twaalf.ipa, if-no-files-found: error }
+      - name: Test on a simulated iPhone
+        working-directory: ios
+        run: |
+          set -o pipefail
+          phone=$(xcrun simctl list devices available | grep -oE 'iPhone 1[67][^(]*\([0-9A-F-]{36}\)' | head -1 | grep -oE '[0-9A-F-]{36}')
+          xcodebuild test -project Twaalf.xcodeproj -scheme Twaalf -destination "id=$phone" -resultBundlePath result.xcresult CODE_SIGNING_ALLOWED=NO | tail -60
+      - name: Take out the pictures
+        if: always()
+        working-directory: ios
+        run: xcrun xcresulttool export attachments --path result.xcresult --output-path pictures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: pictures, path: ios/pictures }

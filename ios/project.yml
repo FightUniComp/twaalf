@@ -1,0 +1,37 @@
+# Made into an Xcode project by XcodeGen: `cd ios && xcodegen`.
+name: Twaalf
+options:
+  bundleIdPrefix: io.github.fightunicomp
+  deploymentTarget: { iOS: "16.0" }
+settings:
+  SWIFT_VERSION: "5.0"
+  MARKETING_VERSION: "1.0"
+  CURRENT_PROJECT_VERSION: "1"
+targets:
+  Twaalf:
+    type: application
+    platform: iOS
+    sources: [Twaalf]
+    settings:
+      TARGETED_DEVICE_FAMILY: "1"
+      ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: Twaalf/Info.plist
+      properties:
+        CFBundleDisplayName: Twaalf
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        ITSAppUsesNonExemptEncryption: false
+  TwaalfTests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Tests]
+    settings:
+      GENERATE_INFOPLIST_FILE: YES
+    dependencies: [{ target: Twaalf }]
+schemes:
+  Twaalf:
+    build: { targets: { Twaalf: all, TwaalfTests: [test] } }
+    test: { targets: [TwaalfTests] }
