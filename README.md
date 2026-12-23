@@ -10,7 +10,23 @@ It doesn't. The page controls the Spotify app on your computer or phone through 
 
 Spotify's Autoplay goes on with other music after an album. The page stops it, so the page has to stay open until the end of the record.
 
-Some speakers, Sonos among them, only take orders from Spotify's own app. The page can't control those.
+## On a Sonos
+
+A Sonos only takes orders from Spotify's own app, so the page can't control it. `sonos.py` is the way around, for a laptop with Ubuntu or another Linux: Spotify plays on the laptop, and this program passes the sound on over wifi, uncompressed.
+
+```
+sudo apt install pulseaudio-utils
+wget -O sonos.py https://fightunicomp.github.io/twaalf/sonos.py
+python3 sonos.py
+```
+
+It finds the speaker by itself. Then put a record on in Twaalf, with the laptop as the place where it plays. Only Spotify goes to the Sonos, everything else stays on the laptop. Put Spotify's own volume at its maximum and set the volume on the Sonos. Ctrl+C stops the program and puts everything back as it was.
+
+- You hear everything a little later, because a Sonos collects some sound before it plays. The program tells how much.
+- When the music stutters, keep more sound ready: `python3 sonos.py --ahead 1.5`.
+- When the speaker isn't found, give its address, from the Sonos app: `python3 sonos.py 192.168.1.20`.
+
+It was made for a Play:5 (Gen 1), which runs on the older Sonos S1 system. So far it has only been tested against a pretend Sonos, not on a real one.
 
 ## Files
 
@@ -20,6 +36,7 @@ Some speakers, Sonos among them, only take orders from Spotify's own app. The pa
 - `js/spotify.js`: signing in and every call to the Web API.
 - `js/drawing.js`, `js/colour.js`: the drawings, and the two colours taken from a cover.
 - `js/sleep.js`, `js/alarm.js`: waiting that also works while the page is hidden.
+- `sonos.py`: passes the sound of the Spotify app on to a Sonos. Stands apart from the page and needs nothing but Python.
 - `vendor/preact-htm.js`: Preact and htm, unchanged from `htm@3.1.1/preact/standalone.module.js`.
 
 There is no build step. Everything on `main` goes online by itself.
@@ -39,7 +56,7 @@ npm install
 npm test
 ```
 
-This needs Google Chrome. The tests play every scene against a pretend Spotify (`test/spotify.mjs`), so they need no account and never reach the real one.
+This needs Google Chrome and Python. The tests play every scene against a pretend Spotify (`test/spotify.mjs`) and a pretend Sonos (`test/pretend_sonos.py`), so they need no account, no speaker and no sound, and never reach the real ones.
 
 ## Signing in
 
