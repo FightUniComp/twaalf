@@ -360,6 +360,14 @@ function App() {
 
 // A browser can report that an element lost the focus while it is being taken away, which asks for a new drawing
 // in the middle of this one. That one has to wait, or the screen ends up in the wrong place.
+// A phone shows a strip above and below the page. They take the colour of what is on the screen.
+function paintEdges() {
+  const ground = !spotify.signedIn() ? '#e4572e' : view.page === 'open' ? shown()?.ground : null;
+  if (ground) document.body.style.setProperty('--around', ground);
+  else document.body.style.removeProperty('--around');
+  document.querySelector('meta[name=theme-color]').content = ground ?? '#ffffff';
+}
+
 let drawing = false, again = false;
 function draw() {
   again = true;
@@ -371,6 +379,7 @@ function draw() {
       const { current: deck, last } = player;
       document.title = deck?.playing ? `${last === 'lp' ? trackAt(deck.item, placeOf(deck)).name : deck.episode.name}, ${deck.item.title}` : 'Twaalf';
       render(html`<${App} />`, root);
+      paintEdges();
     }
   } finally {
     drawing = false;

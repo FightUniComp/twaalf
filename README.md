@@ -4,6 +4,12 @@ A shelf with room for twelve albums and six podcasts, played by hand on top of y
 
 https://fightunicomp.github.io/twaalf/
 
+## On an iPhone
+
+Open the address in Safari, tap Share and then Add to Home Screen, with Open as Web App on. Twaalf then has its own icon and opens without the browser around it. It keeps its own sign-in and its own shelf, apart from the one in Safari.
+
+An iPhone puts the page to sleep when the screen is locked or another app is in front, so it can't stop Autoplay there. Switch Autoplay off in the Spotify app to keep it quiet after the last track.
+
 ## How it makes sound
 
 It doesn't. The page controls the Spotify app on your computer or phone through the Web API, so the music plays at the audio quality that is set in that app. That takes Spotify Premium and a Spotify app that is open somewhere.
@@ -34,6 +40,7 @@ It was made for a Play:5 (Gen 1), which runs on the older Sonos S1 system. So fa
 
 ## Files
 
+- `manifest.webmanifest`, `icon-180.png`, `icon-512.png`: the icon on a phone.
 - `js/app.js`: the screens.
 - `js/player.js`: the turntable and the tape player. Gives Spotify its orders and keeps the arm in step.
 - `js/library.js`: the shelf, kept in the browser's own storage, and the Spotify library it is filled from.

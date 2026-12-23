@@ -5,7 +5,7 @@ import { after, before, describe, test } from 'node:test';
 import { chromium } from 'playwright-core';
 import { PretendSpotify, makeAlbum, makeShow } from './spotify.mjs';
 
-const SITE = new URL('..', import.meta.url), TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml' };
+const SITE = new URL('..', import.meta.url), TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', png: 'image/png', webmanifest: 'application/manifest+json' };
 let server, home, browser;
 
 before(async () => {
@@ -92,6 +92,23 @@ describe('Twaalf', { concurrency: 6 }, () => {
     assert.equal(spotify.asked.redirect_uri, home);
     assert.equal(page.url(), `${home}#/albums`.replace('#/albums', ''));
     await sees('Plays on Laptop');
+  });
+
+  scene('can stand on the Home Screen, with edges in the colour of the record', { on: shelf(TWO), width: 390, height: 760 }, async ({ page, press, follow, sees }) => {
+    const get = (file) => page.context().request.get(new URL(file, home).href);
+    const { icons, display } = await (await get(await page.locator('link[rel=manifest]').getAttribute('href'))).json();
+    assert.equal(display, 'standalone');
+    for (const src of [...icons.map((icon) => icon.src), await page.locator('link[rel=apple-touch-icon]').getAttribute('href')]) assert.equal((await get(src)).status(), 200);
+    const edge = () => page.evaluate(() => [document.querySelector('meta[name=theme-color]').content, getComputedStyle(document.body).backgroundColor]);
+    assert.deepEqual(await edge(), ['#ffffff', 'rgb(255, 255, 255)']);
+    await page.locator('.record').first().click();
+    await press('Put the record on');
+    assert.deepEqual(await edge(), ['#0e4a5a', 'rgb(14, 74, 90)']);
+    if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/record.png` });
+    await follow('Back to the shelf');
+    await sees('On the turntable');
+    assert.deepEqual(await edge(), ['#ffffff', 'rgb(255, 255, 255)']);
+    if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/shelf.png` });
   });
 
   scene('explains when access was refused', { signedIn: false, signIn: { error: 'access_denied' } }, async ({ page, press, sees }) => {
