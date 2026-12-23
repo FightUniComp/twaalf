@@ -20,11 +20,15 @@ wget -O sonos.py https://fightunicomp.github.io/twaalf/sonos.py
 python3 sonos.py
 ```
 
-It finds the speaker by itself. Then put a record on in Twaalf, with the laptop as the place where it plays. Only Spotify goes to the Sonos, everything else stays on the laptop. Put Spotify's own volume at its maximum and set the volume on the Sonos. Ctrl+C stops the program and puts everything back as it was.
+It finds the speaker by itself. Then put a record on in Twaalf, with the laptop as the place where it plays. Only Spotify is sent to the Sonos. Other programs stay on the laptop, unless you give them the Sonos as their output yourself. Put Spotify's own volume at its maximum and set the volume on the Sonos. Ctrl+C stops the program and puts everything back as it was.
 
 - You hear everything a little later, because a Sonos collects some sound before it plays. The program tells how much.
 - When the music stutters, keep more sound ready: `python3 sonos.py --ahead 1.5`.
 - When the speaker isn't found, give its address, from the Sonos app: `python3 sonos.py 192.168.1.20`.
+- When a firewall is on, the speaker has to be let in at port 12012, and nowhere else: `sudo ufw allow proto tcp from 192.168.1.20 to any port 12012`. The program shows this line with the right address when the speaker can't get through. A firewall also stops the search, so give the address when you start. The same line with `delete` after `ufw` takes it back.
+- When another program uses that port: `python3 sonos.py --port 12013`.
+
+Only the speaker you choose, and the one that leads its group, can fetch the sound from the laptop. That is checked by their address alone, and the sound travels unencrypted, so use this on wifi that you trust.
 
 It was made for a Play:5 (Gen 1), which runs on the older Sonos S1 system. So far it has only been tested against a pretend Sonos, not on a real one.
 

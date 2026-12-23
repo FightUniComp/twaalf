@@ -11,8 +11,8 @@ from html import escape, unescape
 class PretendSonos:
     NEEDS = 80_000  # bytes of data before it starts to play
 
-    def __init__(self, address='127.0.0.1', refuses=(), deaf=False, room='Living Room', others=''):
-        self.address, self.refuses, self.deaf, self.room, self.others = address, refuses, deaf, room, others
+    def __init__(self, address='127.0.0.1', refuses=(), deaf=False, room='Living Room', others='', leader=None):
+        self.address, self.refuses, self.deaf, self.room, self.others, self.leader = address, refuses, deaf, room, others, leader
         self.uri, self.label, self.state = 'x-rincon-queue:RINCON_1#0', '<before/>', 'STOPPED'
         self.orders, self.data, self.head = [], bytearray(), {}
         self.played = 0  # seconds
@@ -58,7 +58,10 @@ class PretendSonos:
                 '<swGen>1</swGen><deviceList><device><modelName>Something else</modelName></device></deviceList></device></root>')
 
     def topology(self):
-        return (f'<ZoneGroupState><ZoneGroups><ZoneGroup Coordinator="RINCON_1" ID="RINCON_1:1"><ZoneGroupMember UUID="RINCON_1" '
+        leader = (f'<ZoneGroupMember UUID="RINCON_9" Location="http://{self.leader}:1400/xml/device_description.xml" ZoneName="The leader" SWGen="1"/>'
+                  if self.leader else '')
+        first = 'RINCON_9' if self.leader else 'RINCON_1'
+        return (f'<ZoneGroupState><ZoneGroups><ZoneGroup Coordinator="{first}" ID="{first}:1">{leader}<ZoneGroupMember UUID="RINCON_1" '
                 f'Location="http://{self.address}:1400/xml/device_description.xml" ZoneName="{self.room}" SWGen="1"/></ZoneGroup>{self.others}</ZoneGroups></ZoneGroupState>')
 
     def do(self, action, words):

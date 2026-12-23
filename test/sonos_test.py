@@ -65,7 +65,8 @@ class SonosTest(unittest.TestCase):
             (self.room / name).chmod(0o755)
         (self.room / 'playing').write_text(FIREFOX + SPOTIFY.format(5))
         (self.room / 'events').write_text('')
-        self.address = f'127.0.0.{next(numbers)}'
+        number = next(numbers)
+        self.address, self.port = f'127.0.0.{number}', 12100 + number
         self.program = self.sonos = None
 
     def tearDown(self):
@@ -84,7 +85,7 @@ class SonosTest(unittest.TestCase):
 
     def run_program(self, *words, hurry='pass'):
         order = f'import sys; sys.path.insert(0, {str(HERE.parent)!r}); sys.argv = ["sonos.py", {self.address!r}, *{words!r}]; import sonos; ' \
-                f'sonos.LOOK, sonos.MEASURE, sonos.LOCK = 0.3, 1, sonos.LOCK + {self.address!r}; {hurry}; sonos.run()'
+                f'sonos.LOOK, sonos.MEASURE, sonos.PORT, sonos.LOCK = 0.3, 1, {self.port}, sonos.LOCK + {self.address!r}; {hurry}; sonos.run()'
         with open(self.room / 'said', 'w') as said:
             self.program = subprocess.Popen([sys.executable, '-uB', '-c', order], stdout=said, stderr=subprocess.STDOUT,
                                             env={**os.environ, 'PATH': f'{self.room}:{os.environ["PATH"]}'})
@@ -243,8 +244,36 @@ class SonosTest(unittest.TestCase):
     def test_tells_when_a_firewall_is_in_the_way(self):
         self.start(deaf=True)
         self.assertEqual(self.program.wait(20), 1)
-        self.assertIn(f'sudo ufw allow from {self.address}', self.said())
+        self.assertIn(f'    sudo ufw allow proto tcp from {self.address} to any port {self.port}\n', self.said())
         self.assertFalse((self.room / 'made').exists(), 'the extra output should be gone')
+
+    def test_the_leader_of_a_group_fetches_the_sound(self):
+        for deaf, true in ((False, lambda: 'Connected' in self.said()), (True, lambda: self.program.poll() is not None)):
+            leader = PretendSonos(self.address.replace('127.0.0.', '127.0.2.'), deaf=deaf)
+            try:
+                self.start(leader=leader.address)
+                self.until(true, 'it should get on with the leader')
+                self.assertEqual((self.sonos.orders.count('Play'), leader.orders.count('Play')), (0, 1))
+                if deaf:  # behind a firewall
+                    self.assertIn(f'    sudo ufw allow proto tcp from {leader.address} to any port {self.port}\n', self.said())
+                else:
+                    self.assertTrue(leader.data.startswith(b'RIFF'))
+                    self.stop()
+            finally:
+                self.sonos.close()
+                leader.close()
+
+    def test_tells_when_its_port_is_taken(self):
+        with socket.create_server(('127.0.0.1', self.port)):
+            self.start()
+            self.assertEqual(self.program.wait(10), 1)
+        self.assertIn(f"Port {self.port} of this laptop can't be used: Address already in use. Start with another one:\n"
+                      f'    python3 sonos.py --port {self.port + 1}\n', self.said())
+        self.assertFalse((self.room / 'made').exists(), 'the extra output should be gone')
+        self.assertNotIn('SetAVTransportURI', self.sonos.orders)
+        self.run_program('--port', str(self.port + 200))
+        self.until(lambda: 'Connected' in self.said(), 'another port should do')
+        self.assertIn(f':{self.port + 200}/', self.sonos.uri)
 
     def test_goes_on_when_the_speaker_was_away(self):
         self.start()

@@ -5,12 +5,15 @@
     python3 sonos.py "Living Room"   choose a room
     python3 sonos.py 192.168.1.20    give the address, for when the speaker isn't found
     python3 sonos.py --ahead 1.5     keep 1.5 seconds of sound ready in the speaker, for when the music stutters
+    python3 sonos.py --port 12013    let the speaker in at another port, for when 12012 is taken
 
 A Sonos only takes orders from Spotify's own app, so Twaalf can't control it. This is the way around: Spotify plays on
 the laptop as usual, and this program passes the sound on, uncompressed. Stop it with Ctrl+C, and everything is put
 back as it was.
 
-It needs Linux and the package pulseaudio-utils. Nothing leaves the home network.
+It needs Linux and the package pulseaudio-utils. Only the speaker you choose, and the one that leads its group, can fetch
+the sound from this laptop. That is checked by their address alone, and the sound travels unencrypted, so use this on wifi
+that you trust.
 """
 import argparse
 import array
@@ -41,6 +44,7 @@ REST = 600  # seconds of quiet after which the speaker is let go, and the laptop
 LOOK = 5  # seconds between two looks at what the speaker does
 MEASURE = 60  # seconds between two measurements of how far it is behind
 PATIENCE = 10  # seconds the wifi may be gone before the sound starts afresh
+PORT = 12012  # where the speaker comes to fetch the sound: always the same, so that a firewall can let it in there and nowhere else
 LOCK = f'\0twaalf_sonos_{os.getuid()}'  # a name that only one program can hold, and that is free again as soon as it ends
 
 
@@ -441,8 +445,8 @@ class Link:
                     stopped += state == 'STOPPED'
                 time.sleep(0.25)
             if not self.server.reached:
-                raise Trouble('The Sonos can\'t reach this laptop. If a firewall is on, let the Sonos through and start again:\n'
-                              f'    sudo ufw allow from {self.speaker.address}')
+                raise Trouble('The Sonos can\'t reach this laptop. If a firewall is on, let the Sonos in at the one port it needs, and start again:\n'
+                              f'    sudo ufw allow proto tcp from {self.speaker.address} to any port {self.server.server_address[1]}')
             story.append(f'{name}: fetched but not played, {state}')
         raise Trouble('The Sonos did not play the sound. What was tried:\n    ' + '\n    '.join(story))
 
@@ -535,6 +539,7 @@ def main():
     words = argparse.ArgumentParser(description='Plays the Spotify app of this laptop on a Sonos speaker, over wifi.')
     words.add_argument('speaker', nargs='?', help='a room, or the address of the speaker')
     words.add_argument('--ahead', type=float, default=0.5, metavar='SECONDS', help='sound to keep ready in the speaker (0.5)')
+    words.add_argument('--port', type=int, default=PORT, help=f'where the speaker comes to fetch the sound ({PORT})')
     words = words.parse_args()
     if not (shutil.which('pactl') and shutil.which('parec')):
         raise Trouble('One package is missing. Install it with this line, and start again:\n    sudo apt install pulseaudio-utils')
@@ -554,7 +559,11 @@ def main():
     awake, output, link = Awake(), Output(room), None
     try:
         stream = Stream(output.rate, words.ahead)
-        server = http.server.ThreadingHTTPServer((own, 0), Door)
+        try:
+            server = http.server.ThreadingHTTPServer((own, words.port), Door)
+        except OSError as error:
+            raise Trouble(f'Port {words.port} of this laptop can\'t be used: {error.strerror}. Start with another one:\n'
+                          f'    python3 sonos.py --port {words.port + 1}')
         server.daemon_threads, server.stream, server.guests = True, stream, {address, leader}
         server.turn, server.reached, server.dropped = 0, False, False
         for job in (server.serve_forever, output.follow_spotify, lambda: output.record(stream)):
