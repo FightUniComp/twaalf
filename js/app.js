@@ -34,16 +34,18 @@ function trouble({ status, reason, message }) {
   if (reason === 'access_denied') return 'You did not give access. Sign in again if you want to use Twaalf.';
   if (reason === 'state_mismatch') return 'Signing in was interrupted. Try once more.';
   if (reason === 'offline') return 'Spotify cannot be reached. Check your connection.';
-  if (reason === 'SILENT') return 'Spotify got the order but stayed silent. Try once more.';
+  if (reason === 'SILENT') return `Spotify stays silent on ${message}. Open it there and come back, then it starts by itself.`;
+  if (reason === 'ASLEEP') return `Spotify is asleep on ${message}. Open it there and come back, then it starts by itself.`;
   if (reason === 'STILL_PLAYING') return 'Spotify keeps playing. Some speakers only listen to Spotify’s own app, so stop it there.';
-  if (reason === 'NO_EPISODE') return 'Spotify does not let this page start that episode.';
   if (reason === 'PREMIUM_REQUIRED') return 'Spotify only allows this with Premium.';
   if (status === 429) return 'That was too much for Spotify. Try again later.';
-  if (status === 404) return 'Open your Spotify app first. The sound comes from there.';
+  if (status === 404) return 'Spotify is closed or asleep here. Open it and come back, then it starts by itself.';
   if (status === 403 && !message.startsWith('Player command failed')) return 'Spotify does not let this account use Twaalf yet. Ask the owner of Twaalf to add you.';
-  return `Spotify said no: ${message || status}`;
+  return `Spotify said no: ${message.replace(/\.$/, '') || status}.`;
 }
-const Trouble = ({ error }) => html`${trouble(error)}${error.status === 404 && html` <a href="spotify:">Open Spotify</a>`}`;
+// The way out when nothing can be heard. Opens Spotify at what is on the turntable or in the tape player, to start it there if need be.
+const WayOut = () => (player.here ? html` <a href=${(player.current?.episode ?? player.current?.item)?.uri ?? 'spotify:'}>Open Spotify</a> or <a href="#/where">play somewhere else</a>.` : html` <a href="#/where">Play somewhere else</a>.`);
+const Trouble = ({ error }) => html`${trouble(error)}${(error.reason === 'SILENT' || [400, 404].includes(error.status) || error.status >= 500 || error.message.startsWith('Player command failed')) && html`<${WayOut} />`}`;
 
 // ---- The shelf
 
@@ -232,11 +234,13 @@ function pickTrack(album, track) {
   draw();
 }
 
-const Playing = ({ rest }) => (player.device ? html`Playing on <a href="#/where">${player.device.name}</a>. ${rest}` : html`Playing through your Spotify app. ${rest}`);
+const Place = () => (player.device ? html`<a href="#/where">${player.device.name}</a>` : 'your Spotify app');
+const Playing = ({ rest }) => (player.slow ? html`Nothing to hear from <${Place} /> yet.<${WayOut} />` : html`Playing on <${Place} />. ${rest}`);
+const Ready = ({ children }) => html`${children} It will play on <${Place} />.`;
 
 function Album({ album }) {
   const lp = player.lp?.item.id === album.id ? player.lp : null, pos = lp ? placeOf(lp) : 0, now = lp?.down ? trackAt(album, pos) : null;
-  const hint = !lp ? (player.lp ? `This takes ${player.lp.item.title} off the turntable.` : 'Then lower the needle yourself.') : lp.playing ? html`<${Playing} rest="Drag the arm to move through the record." />` : 'Or drag the arm onto the record.';
+  const hint = !lp ? (player.lp ? `This takes ${player.lp.item.title} off the turntable.` : 'Then lower the needle yourself.') : lp.playing ? html`<${Playing} rest="Drag the arm to move through the record." />` : html`<${Ready}>Or drag the arm onto the record.</${Ready}>`;
   if (lp?.down || state.hand) state.way = false; // no need to wait for the record before the needle can come down
   return html`<${Open} item=${album} by="${[album.artist, album.year, minutes(album.len)].filter(Boolean).join(', ')}" problem=${lp && player.last === 'lp' && player.problem} hint=${hint}
     machine=${html`<${Turntable} album=${album} where=${!lp ? 'sleeve' : state.way ? 'way' : 'on'} arrived=${arrived} angle=${armAngle()} held=${!!state.hand?.moved || (lp?.down && !lp.playing)} still=${!!state.hand} turning=${lp?.playing} arm=${arm} />`}
@@ -250,7 +254,7 @@ function Album({ album }) {
 function Podcast({ show }) {
   const tape = player.tape?.item.id === show.id ? player.tape : null, { list, error } = state.episodes[show.id] ?? {}, known = list ?? [];
   const episodes = tape && !known.some((episode) => episode.uri === tape.episode.uri) ? [tape.episode, ...known] : known, episode = tape?.episode ?? known[0];
-  const hint = !episode ? (error ? trouble(error) : list ? 'This podcast has no episodes that can be played.' : 'Loading the episodes.') : !tape ? 'This is the newest episode. Or pick another one.' : tape.playing ? html`<${Playing} />` : 'The tape remembers where you stopped.';
+  const hint = !episode ? (error ? trouble(error) : list ? 'This podcast has no episodes that can be played.' : 'Loading the episodes.') : !tape ? 'This is the newest episode. Or pick another one.' : tape.playing ? html`<${Playing} />` : html`<${Ready}>The tape remembers where you stopped.</${Ready}>`;
   return html`<${Open} item=${show} by=${show.artist && `By ${show.artist}`} problem=${tape && player.last === 'tape' && player.problem} hint=${hint}
     machine=${html`<${Cassette} show=${show} name=${episode?.name ?? ''} inside=${!!tape} turning=${!!tape?.playing} done=${tape ? placeOf(tape) / tape.len : 0} />`}
     steps=${episode && html`<button class="step" type="button" onClick=${() => (!tape ? player.insert(show, episode) : tape.playing ? player.stop() : player.play('tape'))}>${!tape ? 'Put the tape in' : tape.playing ? 'Stop' : 'Press play'}</button>
@@ -420,8 +424,10 @@ addEventListener('hashchange', follow);
 // Something may have happened in Spotify while this page was out of sight.
 function comeBack() {
   if (document.hidden || !spotify.signedIn()) return;
-  player.look();
+  if (player.waiting) player.wake();
+  else player.look();
   if (view.page === 'add') fill(view.tab);
+  if (view.page === 'where') lookAround();
 }
 document.addEventListener('visibilitychange', comeBack);
 addEventListener('focus', comeBack);

@@ -38,11 +38,11 @@ const album = (raw) => {
 const shelf = (albums = [], podcasts = []) => ({ albums: Array.from({ length: 12 }, (_, i) => (albums[i] ? album(albums[i]) : null)), podcasts: Array.from({ length: 6 }, (_, i) => (podcasts[i] ? kept(podcasts[i], { artist: podcasts[i].publisher }) : null)) });
 
 // Opens the page for one scene, signed in unless told otherwise, and fails it on any error in the page.
-function scene(name, { signedIn = true, on = shelf(), width = 1200, height = 860, ...how }, play) {
+function scene(name, { signedIn = true, on = shelf(), width = 1200, height = 860, userAgent, ...how }, play) {
   test(name, { timeout: 60_000 }, async () => {
     const spotify = Object.assign(new PretendSpotify(), how), errors = [];
     const keep = { 'twaalf.shelf': on, ...(signedIn && { 'twaalf.tokens': { access: 'token-0', refresh: 'refresh', until: Date.now() + 3_600_000 } }) };
-    const context = await browser.newContext({ viewport: { width, height }, storageState: { cookies: [], origins: [{ origin: new URL(home).origin, localStorage: Object.entries(keep).map(([key, value]) => ({ name: key, value: JSON.stringify(value) })) }] } });
+    const context = await browser.newContext({ viewport: { width, height }, userAgent, storageState: { cookies: [], origins: [{ origin: new URL(home).origin, localStorage: Object.entries(keep).map(([key, value]) => ({ name: key, value: JSON.stringify(value) })) }] } });
     try {
       await spotify.attach(context);
       const page = await context.newPage();
@@ -56,6 +56,7 @@ function scene(name, { signedIn = true, on = shelf(), width = 1200, height = 860
         press: (label) => page.getByRole('button', { name: label, exact: true }).click(),
         follow: (label) => page.getByRole('link', { name: label }).first().click(),
         sees: (text) => page.getByText(text).first().waitFor(),
+        comeBack: () => page.evaluate(() => dispatchEvent(new Event('focus'))), // from another app or window
         until: async (what, check) => {
           for (const end = Date.now() + 12_000; !check(); await page.waitForTimeout(50)) assert.ok(Date.now() < end, what);
         },
@@ -81,6 +82,7 @@ async function drag(page, x, y) {
 }
 
 const TWO = [makeAlbum(0), makeAlbum(1)], SHORT = makeAlbum(3, [6000, 5000, 4000]), SHOWS = [makeShow(0), makeShow(1)];
+const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148';
 
 // ---- The scenes
 
@@ -327,8 +329,7 @@ describe('Twaalf', { concurrency: 6 }, () => {
     await until('it is quiet', () => !spotify.playing.sound);
   });
 
-  scene('keeps the arm in step with what happens in Spotify itself', { on: shelf(TWO) }, async ({ page, spotify, press, follow, until }) => {
-    const comeBack = () => page.evaluate(() => dispatchEvent(new Event('focus')));
+  scene('keeps the arm in step with what happens in Spotify itself', { on: shelf(TWO) }, async ({ page, spotify, press, follow, comeBack, until }) => {
     await follow('Low Tide Radio by Artist 0');
     await press('Put the record on');
     spotify.startAlbum(spotify.albums[0], 4, 30_000);
@@ -359,14 +360,103 @@ describe('Twaalf', { concurrency: 6 }, () => {
     assert.equal(spotify.orders('/me/player/play').length, 1);
   });
 
-  scene('says so when no Spotify app is open', { on: shelf(TWO), devices: [] }, async ({ page, spotify, press, sees, follow, until }) => {
+  scene('finds another way to start a record', { on: shelf(TWO), albumWays: { uri: 'silent', uris: 'Player command failed: Restriction violated', position: 'works' } }, async ({ page, spotify, press, sees, follow, until }) => {
+    await follow('Low Tide Radio by Artist 0');
+    await press('Put the record on');
+    await page.getByRole('button', { name: /part 3/ }).click();
+    await sees('Nothing to hear from Laptop yet.');
+    assert.equal(await page.getByRole('link', { name: 'Open Spotify' }).getAttribute('href'), 'spotify:album:album0');
+    await until('it plays', () => spotify.playing?.uri === 'spotify:track:album0x2');
+    await sees('Playing on Laptop.');
+    assert.deepEqual(spotify.orders('/me/player/play').map(({ body }) => body), [
+      { context_uri: 'spotify:album:album0', offset: { uri: 'spotify:track:album0x2' }, position_ms: 0 },
+      { uris: [2, 3, 4, 5, 6, 7].map((n) => `spotify:track:album0x${n}`), offset: { position: 0 }, position_ms: 0 },
+      { context_uri: 'spotify:album:album0', offset: { position: 2 }, position_ms: 0 },
+    ]);
+    await press('Lift the needle');
+    await until('it is quiet', () => !spotify.playing.sound);
+    await press('Lower the needle');
+    await until('it plays again', () => spotify.playing.sound);
+    assert.equal(spotify.orders('/me/player/play').length, 4, 'straight away in the way that worked');
+  });
+
+  scene('knows a record that Spotify plays as a list of tracks', { on: shelf([SHORT]), albums: [SHORT], albumWays: { uri: 'Player command failed: Restriction violated', uris: 'works' } }, async ({ page, spotify, press, sees, follow }) => {
+    await follow('Night Bus Home by Artist 3');
+    await press('Put the record on');
+    await press('Lower the needle');
+    await sees('Playing on Laptop.');
+    await page.locator('.tracks [aria-current=true]', { hasText: 'part 2' }).waitFor();
+    await page.getByRole('button', { name: 'Lower the needle' }).waitFor({ timeout: 30_000 });
+    await page.waitForTimeout(2500);
+    assert.equal(spotify.playing.sound, false);
+    assert.deepEqual(spotify.sounded, SHORT.tracks.map((track) => track.uri), 'in order, and nothing but the record');
+  });
+
+  scene('starts by itself once Spotify was woken up', { on: shelf(TWO), userAgent: IPHONE, asleep: ['phone'], width: 390, height: 760 }, async ({ page, spotify, press, sees, follow, comeBack, until }) => {
+    await sees('Plays on Phone');
+    await follow('Low Tide Radio by Artist 0');
+    await press('Put the record on');
+    await sees('It will play on Phone.');
+    await press('Lower the needle');
+    await sees('Nothing to hear from Phone yet.');
+    await page.getByText('Spotify stays silent on Phone.').waitFor({ timeout: 20_000 });
+    assert.equal(spotify.playing, null, 'and nowhere else');
+    if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/silent.png` });
+    spotify.asleep = [];
+    await comeBack();
+    await until('it plays', () => spotify.playing?.uri === 'spotify:track:album0x0');
+    await sees('Playing on Phone.');
+    assert.equal(spotify.devices.find((device) => device.is_active).id, 'phone');
+  });
+
+  scene('leaves other music alone when it comes back', { on: shelf(TWO), asleep: ['laptop'] }, async ({ page, spotify, press, sees, follow, comeBack }) => {
     await follow('Low Tide Radio by Artist 0');
     await press('Put the record on');
     await press('Lower the needle');
-    await sees('Open your Spotify app first.');
-    assert.equal(await page.getByRole('link', { name: 'Open Spotify' }).getAttribute('href'), 'spotify:');
-    spotify.devices = [{ id: 'new', name: 'Laptop', type: 'Computer', is_active: false, is_restricted: false }];
+    await sees('Nothing to hear from Laptop yet.');
+    spotify.asleep = [];
+    spotify.startAlbum(spotify.albums[9]);
+    await comeBack();
+    await page.getByRole('button', { name: 'Lower the needle' }).waitFor();
+    await page.waitForTimeout(6000);
+    assert.deepEqual(spotify.sounded, ['spotify:track:album9x0']);
+    await sees('It will play on Laptop.');
+  });
+
+  scene('says so when Spotify fell asleep, and does not play in another room', { on: shelf(TWO), userAgent: IPHONE }, async ({ page, spotify, press, sees, follow, until }) => {
+    await sees('Plays on Phone');
+    const [laptop, phone] = spotify.devices;
+    spotify.devices = [laptop];
+    await follow('Low Tide Radio by Artist 0');
+    await press('Put the record on');
     await press('Lower the needle');
+    await sees('Spotify is asleep on Phone.');
+    assert.equal(spotify.playing, null);
+    spotify.devices = [laptop, { ...phone, id: 'phone-again' }];
+    await press('Lower the needle');
+    await until('it plays', () => spotify.playing?.sound);
+    await sees('Playing on Phone.');
+    await press('Lift the needle');
+    await until('it is quiet', () => !spotify.playing.sound);
+    spotify.devices = [laptop];
+    await press('Lower the needle');
+    await sees('Spotify is asleep on Phone.');
+    await follow('play somewhere else');
+    await page.getByRole('button', { name: 'Laptop' }).click();
+    await until('it plays where it was asked to', () => laptop.is_active && spotify.playing.sound);
+  });
+
+  scene('says so when no Spotify app is open', { on: shelf(TWO), devices: [] }, async ({ page, spotify, press, sees, follow, comeBack, until }) => {
+    await follow('Low Tide Radio by Artist 0');
+    await press('Put the record on');
+    await press('Lower the needle');
+    await sees('Spotify is closed or asleep here.');
+    assert.equal(await page.getByRole('link', { name: 'Open Spotify' }).getAttribute('href'), 'spotify:album:album0');
+    spotify.devices = [{ id: 'other', name: 'Phone', type: 'Smartphone', is_active: true, is_restricted: false }];
+    await press('Lower the needle');
+    await sees('Spotify is closed or asleep here.');
+    spotify.devices.push({ id: 'new', name: 'Laptop', type: 'Computer', is_active: false, is_restricted: false });
+    await comeBack();
     await until('it plays', () => spotify.playing?.sound);
     await sees('Playing on Laptop.');
   });
@@ -392,11 +482,11 @@ describe('Twaalf', { concurrency: 6 }, () => {
     await page.locator('[aria-pressed=true]', { hasText: 'Phone' }).waitFor();
   });
 
-  scene('is honest about a speaker that takes no orders', { on: shelf(TWO), devices: [{ id: 'laptop', name: 'Laptop', type: 'Computer', is_active: false, is_restricted: false }, { id: 'sonos', name: 'Living room', type: 'Speaker', is_active: true, is_restricted: true }] }, async ({ page, spotify, press, sees, follow, until }) => {
+  scene('is honest about a speaker that takes no orders', { on: shelf(TWO), devices: [{ id: 'laptop', name: 'Laptop', type: 'Computer', is_active: false, is_restricted: false }, { id: 'sonos', name: 'Living room', type: 'Speaker', is_active: true, is_restricted: true }] }, async ({ page, spotify, press, sees, follow, comeBack, until }) => {
     await follow('Low Tide Radio by Artist 0');
     await press('Put the record on');
     spotify.startAlbum(spotify.albums[0], 1);
-    await page.evaluate(() => dispatchEvent(new Event('focus')));
+    await comeBack();
     await sees('Playing on Living room.');
     await press('Lift the needle');
     await sees('Spotify keeps playing.');
@@ -419,11 +509,11 @@ describe('Twaalf', { concurrency: 6 }, () => {
     assert.equal(await page.locator('.bar').count(), 0);
   });
 
-  scene('offers what was saved in Spotify a moment ago', { albums: [] }, async ({ page, spotify, sees }) => {
+  scene('offers what was saved in Spotify a moment ago', { albums: [] }, async ({ page, spotify, sees, comeBack }) => {
     await page.locator('.gap').first().click();
     await sees('You have not saved any albums in Spotify yet.');
     spotify.albums = [makeAlbum(6)];
-    await page.evaluate(() => dispatchEvent(new Event('focus')));
+    await comeBack();
     await page.getByRole('button', { name: 'Glasshouse Weather' }).waitFor();
   });
 

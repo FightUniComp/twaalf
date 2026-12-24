@@ -32,7 +32,9 @@ export class PretendSpotify {
   autoplay = true;
   shuffle = true;
   repeat = 'context';
-  episodeWays = { uris: 'works', context: 'works' }; // or 'silent', or the message of a refusal
+  albumWays = { uri: 'works', uris: 'works', position: 'works' }; // or 'silent', or the message of a refusal
+  episodeWays = { uris: 'works', context: 'works' };
+  asleep = []; // the ids of devices that take every order and do nothing
   refuse = {}; // the answer to a path, instead of the real one: { '/me/player/play': [status, message, reason] }
   offline = false;
   signIn = {}; // `error` when the visitor says no, `state` when somebody tampered with it
@@ -144,8 +146,8 @@ export class PretendSpotify {
     if (!device) return refuse(404, 'Device not found', 'NO_ACTIVE_DEVICE');
     if (device.is_restricted) return refuse(403, 'Player command failed: Restricted device', 'DEVICE_NOT_CONTROLLABLE');
     const work = this.#order(path, query, body);
-    if (typeof work === 'string') return refuse(400, work);
-    setTimeout(() => {
+    if (typeof work === 'string') return refuse(work.startsWith('Player command failed') ? 403 : 400, work);
+    if (!this.asleep.includes(device.id)) setTimeout(() => {
       for (const other of this.devices) other.is_active = other === device;
       work();
     }, this.lag);
@@ -163,12 +165,13 @@ export class PretendSpotify {
     const episodes = this.shows.flatMap((show) => show.episodes);
     if (path === '/me/player/next') return () => this.start([episodes.find((episode) => episode.uri === this.queued)], 0, 0);
     if (path !== '/me/player/play') throw new Error(`The pretend Spotify does not know ${path}`);
-    const album = this.albums.find(({ uri }) => uri === body.context_uri);
-    if (album) return () => this.startAlbum(album, album.tracks.findIndex((track) => track.uri === body.offset.uri), body.position_ms);
-    const way = body.uris ? 'uris' : 'context', manner = this.episodeWays[way];
+    const album = this.albums.find(({ uri, tracks }) => uri === body.context_uri || tracks.some((track) => track.uri === body.uris?.[0]));
+    const manner = album ? this.albumWays[body.uris ? 'uris' : body.offset.uri ? 'uri' : 'position'] : this.episodeWays[body.uris ? 'uris' : 'context'];
     if (manner === 'silent') return () => {};
     if (manner !== 'works') return manner;
-    return () => this.start([episodes.find((episode) => episode.uri === (body.uris?.[0] ?? body.offset.uri))], 0, body.position_ms, body.context_uri);
+    if (!album) return () => this.start([episodes.find((episode) => episode.uri === (body.uris?.[0] ?? body.offset.uri))], 0, body.position_ms, body.context_uri);
+    if (body.uris) return () => this.start(body.uris.map((uri) => ({ ...album.tracks.find((track) => track.uri === uri), album: { uri: album.uri } })), body.offset.position, body.position_ms);
+    return () => this.startAlbum(album, body.offset.position ?? album.tracks.findIndex((track) => track.uri === body.offset.uri), body.position_ms);
   }
 
   #state() {

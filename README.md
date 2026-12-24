@@ -8,11 +8,15 @@ https://fightunicomp.github.io/twaalf/
 
 Open the address in Safari, tap Share and then Add to Home Screen, with Open as Web App on. Twaalf then has its own icon and opens without the browser around it. It keeps its own sign-in and its own shelf, apart from the one in Safari.
 
-An iPhone puts the page to sleep when the screen is locked or another app is in front, so it can't stop Autoplay there. Switch Autoplay off in the Spotify app to keep it quiet after the last track.
+An iPhone puts Spotify to sleep when it has been quiet for a while, and only opening it wakes it up. Twaalf says so when it hears nothing: tap Open Spotify and come back, and the record starts by itself.
+
+It puts the page to sleep too, when the screen is locked or another app is in front, so Twaalf can't stop Autoplay there. Switch Autoplay off in the Spotify app to keep it quiet after the last track.
 
 ## How it makes sound
 
 It doesn't. The page controls the Spotify app on your computer or phone through the Web API, so the music plays at the audio quality that is set in that app. That takes Spotify Premium and a Spotify app that is open somewhere.
+
+It plays on the computer or phone that the page is open on. To play somewhere else, tap the name of the device and choose another one. Twaalf remembers that, and never moves to another device by itself.
 
 Spotify's Autoplay goes on with other music after an album. The page stops it, so the page has to stay open until the end of the record.
 
