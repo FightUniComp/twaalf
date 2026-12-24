@@ -8,8 +8,8 @@
     python3 sonos.py --port 12013    let the speaker in at another port, for when 12012 is taken
 
 A Sonos only takes orders from Spotify's own app, so Twaalf can't control it. This is the way around: Spotify plays on
-the laptop as usual, and this program passes the sound on, uncompressed. Stop it with Ctrl+C, and everything is put
-back as it was.
+the laptop as usual, and this program passes the sound on, uncompressed. Stop it with Ctrl+C or close its window, and
+everything is put back as it was.
 
 It needs Linux and the package pulseaudio-utils. Only the speaker you choose, and the one that leads its group, can fetch
 the sound from this laptop. That is checked by their address alone, and the sound travels unencrypted, so use this on wifi
@@ -45,6 +45,7 @@ LOOK = 5  # seconds between two looks at what the speaker does
 MEASURE = 60  # seconds between two measurements of how far it is behind
 PATIENCE = 10  # seconds the wifi may be gone before the sound starts afresh
 PORT = 12012  # where the speaker comes to fetch the sound: always the same, so that a firewall can let it in there and nowhere else
+ENDINGS = signal.SIGINT, signal.SIGTERM, signal.SIGHUP  # Ctrl+C, an order to stop, and a window that is closed
 LOCK = f'\0twaalf_sonos_{os.getuid()}'  # a name that only one program can hold, and that is free again as soon as it ends
 
 
@@ -74,8 +75,12 @@ class Output:
         # The rate the sound system works at itself, so that the sound isn't converted once more on the way.
         self.rate = 44100 if '44100Hz' in pactl('info') else 48000
         title = re.sub(r'[^\w ()-]', '', f'Sonos {room}')
-        pactl('load-module', 'module-null-sink', f'sink_name={self.NAME}', f'rate={self.rate}',
-              f"sink_properties='device.description=\"{title}\"'")
+        number = pactl('load-module', 'module-null-sink', f'sink_name={self.NAME}', f'rate={self.rate}',
+                       f"sink_properties='device.description=\"{title}\"'").strip()
+        # Takes this output away as soon as the pipe closes, so also when the program is killed. Left behind, it would
+        # hold on to Spotify, which then stays silent on the laptop.
+        self.guard = subprocess.Popen(['sh', '-c', 'cat; pactl unload-module "$0"', number], stdin=subprocess.PIPE,
+                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         self.children = []
 
     def clear(self):
@@ -121,8 +126,8 @@ class Output:
 
     def close(self):
         self.stop()
-        with contextlib.suppress(Trouble):
-            self.clear()
+        self.guard.stdin.close()
+        self.guard.wait()
 
 
 # The sound on its way
@@ -494,10 +499,11 @@ class Awake:
 
     def set(self, on):
         if on and not self.keeper and shutil.which('gnome-session-inhibit'):
-            self.keeper = subprocess.Popen(['gnome-session-inhibit', '--inhibit', 'suspend', '--reason', 'Playing on the Sonos', '--inhibit-only'],
-                                           start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            # It lasts as long as cat does, which ends when the pipe closes, so together with this program at the latest.
+            self.keeper = subprocess.Popen(['gnome-session-inhibit', '--inhibit', 'suspend', '--reason', 'Playing on the Sonos', 'cat'],
+                                           stdin=subprocess.PIPE, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         elif not on and self.keeper:
-            self.keeper.terminate()
+            self.keeper.stdin.close()
             self.keeper.wait()
             self.keeper = None
 
@@ -579,7 +585,8 @@ def main():
         print('\nPut a record on in Twaalf. It now plays on the Sonos.\nKeep this window open. Ctrl+C stops it.\n')
         keep_going(link, stream, awake)
     finally:
-        signal.signal(signal.SIGINT, signal.SIG_IGN)
+        for ending in ENDINGS:  # closing the window gives the order twice, and the second would cut the tidying up short
+            signal.signal(ending, signal.SIG_IGN)
         awake.set(False)
         if link:
             link.close()

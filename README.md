@@ -26,7 +26,7 @@ wget -O sonos.py https://fightunicomp.github.io/twaalf/sonos.py
 python3 sonos.py
 ```
 
-It finds the speaker by itself. Then put a record on in Twaalf, with the laptop as the place where it plays. Only Spotify is sent to the Sonos. Other programs stay on the laptop, unless you give them the Sonos as their output yourself. Put Spotify's own volume at its maximum and set the volume on the Sonos. Ctrl+C stops the program and puts everything back as it was.
+It finds the speaker by itself. Then put a record on in Twaalf, with the laptop as the place where it plays. Only Spotify is sent to the Sonos. Other programs stay on the laptop, unless you give them the Sonos as their output yourself. Put Spotify's own volume at its maximum and set the volume on the Sonos. Ctrl+C stops the program and puts everything back as it was, and so does closing its window.
 
 - You hear everything a little later, because a Sonos collects some sound before it plays. The program tells how much.
 - When the music stutters, keep more sound ready: `python3 sonos.py --ahead 1.5`.

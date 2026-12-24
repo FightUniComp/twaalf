@@ -134,6 +134,22 @@ class SonosTest(unittest.TestCase):
         self.assertEqual((self.sonos.state, self.sonos.uri, self.sonos.label), ('STOPPED', 'x-rincon-queue:RINCON_1#0', '<before/>'))
         self.assertFalse((self.room / 'made').exists(), 'the extra output should be gone')
 
+    def test_puts_everything_back_when_its_window_is_closed(self):
+        self.start()
+        self.until(lambda: 'Connected' in self.said(), 'it should connect')
+        for _ in range(3):  # from the terminal, and from the shell in it
+            self.program.send_signal(signal.SIGHUP)
+            time.sleep(0.01)
+        self.program.wait(10)
+        self.assertEqual((self.sonos.state, self.sonos.uri), ('STOPPED', 'x-rincon-queue:RINCON_1#0'))
+        self.assertFalse((self.room / 'made').exists(), 'the extra output should be gone, or Spotify stays silent on the laptop')
+
+    def test_leaves_no_output_behind_when_it_is_killed(self):
+        self.start()
+        self.until(lambda: 'Connected' in self.said(), 'it should connect')
+        self.program.kill()
+        self.until(lambda: not (self.room / 'made').exists(), 'the extra output should be gone')
+
     def test_plays_a_record_to_the_very_end(self):
         self.start()
         self.until(lambda: 'Connected' in self.said(), 'it should connect')
