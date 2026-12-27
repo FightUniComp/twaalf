@@ -299,9 +299,12 @@ describe('Twaalf', { concurrency: 6 }, () => {
     await follow('Kettle and Comet');
     await press('Put the tape in');
     await press('Press play');
+    await sees('Spotify does not tell whether it plays on Laptop.');
+    assert.equal(spotify.orders('/me/player/play').length, 1, 'no other way by itself, because it might be playing');
+    await press('press play again');
     await until('it plays', () => spotify.playing?.uri === 'spotify:episode:show0x0');
     await sees('Playing on Laptop.');
-    await page.waitForTimeout(1500);
+    await page.waitForFunction(() => localStorage.getItem('twaalf.episode-way'));
     await press('Stop');
     await until('it is quiet', () => !spotify.playing.sound);
     const tried = spotify.orders('/me/player/play').length;
@@ -364,8 +367,9 @@ describe('Twaalf', { concurrency: 6 }, () => {
     await follow('Low Tide Radio by Artist 0');
     await press('Put the record on');
     await page.getByRole('button', { name: /part 3/ }).click();
-    await sees('Nothing to hear from Laptop yet.');
-    assert.equal(await page.getByRole('link', { name: 'Open Spotify' }).getAttribute('href'), 'spotify:album:album0');
+    await sees('Spotify does not tell whether it plays on Laptop.');
+    assert.equal(await page.getByRole('link', { name: 'open Spotify' }).getAttribute('href'), 'spotify:album:album0');
+    await press('lower the needle again');
     await until('it plays', () => spotify.playing?.uri === 'spotify:track:album0x2');
     await sees('Playing on Laptop.');
     assert.deepEqual(spotify.orders('/me/player/play').map(({ body }) => body), [
@@ -373,6 +377,7 @@ describe('Twaalf', { concurrency: 6 }, () => {
       { uris: [2, 3, 4, 5, 6, 7].map((n) => `spotify:track:album0x${n}`), offset: { position: 0 }, position_ms: 0 },
       { context_uri: 'spotify:album:album0', offset: { position: 2 }, position_ms: 0 },
     ]);
+    await page.waitForFunction(() => localStorage.getItem('twaalf.album-way'));
     await press('Lift the needle');
     await until('it is quiet', () => !spotify.playing.sound);
     await press('Lower the needle');
@@ -392,35 +397,81 @@ describe('Twaalf', { concurrency: 6 }, () => {
     assert.deepEqual(spotify.sounded, SHORT.tracks.map((track) => track.uri), 'in order, and nothing but the record');
   });
 
-  scene('starts by itself once Spotify was woken up', { on: shelf(TWO), userAgent: IPHONE, asleep: ['phone'], width: 390, height: 760 }, async ({ page, spotify, press, sees, follow, comeBack, until }) => {
+  scene('leaves it to the listener when Spotify took the order and may be asleep', { on: shelf(TWO), userAgent: IPHONE, asleep: ['phone'], width: 390, height: 760 }, async ({ page, spotify, press, sees, follow, comeBack, until }) => {
     await sees('Plays on Phone');
     await follow('Low Tide Radio by Artist 0');
     await press('Put the record on');
     await sees('It will play on Phone.');
     await press('Lower the needle');
-    await sees('Nothing to hear from Phone yet.');
-    await page.getByText('Spotify stays silent on Phone.').waitFor({ timeout: 20_000 });
-    assert.equal(spotify.playing, null, 'and nowhere else');
-    if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/silent.png` });
+    await sees('Spotify does not tell whether it plays on Phone.');
+    if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/unsure.png` });
     spotify.asleep = [];
     await comeBack();
+    await page.waitForTimeout(3000);
+    assert.equal(spotify.playing, null);
+    await press('lower the needle again');
     await until('it plays', () => spotify.playing?.uri === 'spotify:track:album0x0');
     await sees('Playing on Phone.');
     assert.equal(spotify.devices.find((device) => device.is_active).id, 'phone');
+    assert.equal(spotify.orders('/me/player/play').length, 2);
   });
 
-  scene('leaves other music alone when it comes back', { on: shelf(TWO), asleep: ['laptop'] }, async ({ page, spotify, press, sees, follow, comeBack }) => {
+  for (const [what, before] of [['nothing', null], ['old news', 9]]) scene(`starts a record once, also when Spotify tells ${what} about it`, { on: shelf(TWO), slow: 1000 }, async ({ page, spotify, press, sees, follow, comeBack, until }) => {
+    if (before) spotify.startAlbum(spotify.albums[before]);
+    spotify.freeze();
+    await comeBack();
     await follow('Low Tide Radio by Artist 0');
     await press('Put the record on');
     await press('Lower the needle');
-    await sees('Nothing to hear from Laptop yet.');
-    spotify.asleep = [];
+    await until('it plays', () => spotify.playing?.uri === 'spotify:track:album0x0' && spotify.playing.sound);
+    await comeBack(); // while the order is still on its way
+    await sees('Spotify does not tell whether it plays on Laptop.');
+    for (let times = 0; times < 8; times += 1) {
+      await page.waitForTimeout(4000);
+      await comeBack();
+    }
+    assert.equal(spotify.orders('/me/player/play').length, 1, 'one press, one start');
+    assert.ok(spotify.playing.sound && spotify.playing.at > 35_000, 'and it plays on');
+    await sees('Spotify does not tell whether it plays on Laptop.');
+    await press('Lift the needle');
+    await until('the needle still stops it', () => !spotify.playing.sound);
+  });
+
+  scene('waits for Spotify when it tells late that it plays', { on: shelf(TWO) }, async ({ spotify, press, sees, follow, until }) => {
+    await follow('Low Tide Radio by Artist 0');
+    await press('Put the record on');
+    spotify.freeze(9000);
+    await press('Lower the needle');
+    await sees('Spotify does not tell whether it plays on Laptop.');
+    await sees('Playing on Laptop.');
+    assert.equal(spotify.orders('/me/player/play').length, 1);
+    await until('shuffle and repeat are off', () => !spotify.shuffle && spotify.repeat === 'off');
+  });
+
+  scene('leaves other music alone when it comes back', { on: shelf(TWO) }, async ({ page, spotify, press, sees, follow, comeBack }) => {
+    const { devices } = spotify;
+    spotify.devices = [];
+    await follow('Low Tide Radio by Artist 0');
+    await press('Put the record on');
+    await press('Lower the needle');
+    await sees('Spotify is asleep on Laptop.');
+    spotify.devices = devices;
     spotify.startAlbum(spotify.albums[9]);
     await comeBack();
-    await page.getByRole('button', { name: 'Lower the needle' }).waitFor();
+    await sees('It will play on Laptop.');
     await page.waitForTimeout(6000);
     assert.deepEqual(spotify.sounded, ['spotify:track:album9x0']);
+  });
+
+  scene('lifts the needle when something else plays instead', { on: shelf(TWO), asleep: ['laptop'] }, async ({ page, spotify, press, sees, follow }) => {
+    await follow('Low Tide Radio by Artist 0');
+    await press('Put the record on');
+    await press('Lower the needle');
+    await sees('Spotify does not tell whether it plays on Laptop.');
+    spotify.startAlbum(spotify.albums[9]);
+    await page.getByRole('button', { name: 'Lower the needle', exact: true }).waitFor({ timeout: 40_000 });
     await sees('It will play on Laptop.');
+    assert.deepEqual(spotify.sounded, ['spotify:track:album9x0']);
   });
 
   scene('says so when Spotify fell asleep, and does not play in another room', { on: shelf(TWO), userAgent: IPHONE }, async ({ page, spotify, press, sees, follow, until }) => {

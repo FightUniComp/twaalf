@@ -100,6 +100,14 @@ async function accessToken(rejected) {
 
 // ---- The Web API
 
+// The last things that were asked of Spotify and what it answered, to find out what went wrong. It stays in this page, until
+// somebody copies it.
+export const diary = [];
+const jot = (line) => {
+  diary.push(`${new Date().toLocaleTimeString('en-GB')} ${line}`);
+  if (diary.length > 200) diary.shift();
+};
+
 async function send(url, options) {
   try {
     return await fetch(url, options);
@@ -113,10 +121,12 @@ async function call(method, path, { query, body } = {}, tries = 0, rejected) {
   const given = Object.entries(query ?? {}).filter(([, value]) => value !== undefined);
   const response = await send(`${API}${path}${given.length ? `?${new URLSearchParams(given)}` : ''}`, {
     method,
+    cache: 'no-store',
     headers: { Authorization: `Bearer ${access}`, ...(body && { 'Content-Type': 'application/json' }) },
     body: body && JSON.stringify(body),
   });
   const answer = parse(await response.text()); // some player calls answer with an empty body, or with text that is not JSON
+  if (method !== 'GET' || !response.ok) jot(`${method} ${path} ${JSON.stringify({ ...query, ...body })} ${response.status} ${answer?.error?.message ?? ''}`);
   if (response.ok) return answer;
   if (response.status === 401 && !rejected) return call(method, path, { query, body }, tries, access);
   const { reason = '', message = response.statusText } = answer?.error ?? {};
@@ -134,7 +144,11 @@ export const episodes = async (show, limit) => (await call('GET', `/shows/${show
 export const albumTracks = async (album, limit, offset) => (await call('GET', `/albums/${album}/tracks`, { query: { limit, offset } })).items;
 
 // What is playing now, or null when nothing is.
-export const playback = () => call('GET', '/me/player', { query: { additional_types: 'track,episode' } });
+export async function playback() {
+  const heard = await call('GET', '/me/player', { query: { additional_types: 'track,episode' } });
+  jot(heard ? `${heard.is_playing ? 'plays' : 'does not play'} ${heard.item?.uri} "${heard.item?.name}" at ${Math.round(heard.progress_ms / 1000)} s, from ${heard.context?.uri}, album ${heard.item?.album?.uri}, on ${heard.device?.name}, shuffle ${heard.shuffle_state}, repeat ${heard.repeat_state}` : 'tells nothing');
+  return heard;
+}
 export const play = (device_id, body) => call('PUT', '/me/player/play', { query: { device_id }, body });
 export const pause = (device_id) => call('PUT', '/me/player/pause', { query: { device_id } });
 export const seek = (device_id, position_ms) => call('PUT', '/me/player/seek', { query: { device_id, position_ms } });
@@ -142,8 +156,8 @@ export const queue = (device_id, uri) => call('POST', '/me/player/queue', { quer
 export const transfer = (device_id, play) => call('PUT', '/me/player', { body: { device_ids: [device_id], play } });
 export const next = (device_id) => call('POST', '/me/player/next', { query: { device_id } });
 
-// A record has no shuffle and no repeat, so switch off whatever was left on.
-export const inOrder = async (device_id) => {
-  await call('PUT', '/me/player/shuffle', { query: { device_id, state: false } });
-  await call('PUT', '/me/player/repeat', { query: { device_id, state: 'off' } });
-};
+// A record has no shuffle and no repeat, so switch off whatever was left on. Spotify can refuse the one and not the other.
+export async function inOrder({ device, shuffle_state, repeat_state }) {
+  if (shuffle_state) await call('PUT', '/me/player/shuffle', { query: { device_id: device?.id, state: false } }).catch(() => {});
+  if (repeat_state !== 'off') await call('PUT', '/me/player/repeat', { query: { device_id: device?.id, state: 'off' } }).catch(() => {});
+}

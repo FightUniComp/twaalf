@@ -60,6 +60,7 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .row.deaf { color: var(--quiet); }
 .row.deaf:hover { background: none; }
 .plain { min-height: 44px; text-decoration: underline; text-underline-offset: 4px; }
+.hint .plain { min-height: 0; }
 
 /* ---- A record or a tape, in the colours of its cover */
 .open { --edge: color-mix(in srgb, var(--ink) 25%, transparent); flex: 1; overflow-x: clip; background: var(--ground); color: var(--ink); }

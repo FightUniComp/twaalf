@@ -29,6 +29,7 @@ export class PretendSpotify {
   shows = Array.from({ length: 7 }, (_, n) => makeShow(n));
   devices = [{ id: 'laptop', name: 'Laptop', type: 'Computer', is_active: true, is_restricted: false }, { id: 'phone', name: 'Phone', type: 'Smartphone', is_active: false, is_restricted: false }];
   lag = 250; // how long an order is on its way
+  slow = 0; // how long it takes to say yes to one
   autoplay = true;
   shuffle = true;
   repeat = 'context';
@@ -44,6 +45,7 @@ export class PretendSpotify {
   refreshable = true;
   #issued = 0;
   #deck = null; // { list, index, at, since, context }, `since` is null while it is paused
+  #news = { until: 0 }; // `old` is what it goes on telling until then
 
   // ---- What it is doing now
 
@@ -89,6 +91,9 @@ export class PretendSpotify {
     const deck = this.#settle();
     if (deck && !deck.since) deck.since = Date.now();
   }
+
+  // Makes it go on about what it does now, whatever it does next. The real one can do that for days.
+  freeze(ms = Infinity) { this.#news = { old: this.playing && this.#state(), until: Date.now() + ms }; }
 
   orders(path) { return this.calls.filter((call) => call.path === path); }
 
@@ -139,7 +144,10 @@ export class PretendSpotify {
     if (kind === 'albums' && part === 'tracks') return page(this.albums.find((album) => album.id === id).tracks);
     if (kind === 'shows' && part === 'episodes') return page(this.shows.find((show) => show.id === id).episodes);
     if (path === '/me/player/devices') return answer({ devices: this.devices });
-    if (path === '/me/player' && method === 'GET') return this.playing ? answer(this.#state()) : done();
+    if (path === '/me/player' && method === 'GET') {
+      const news = Date.now() < this.#news.until ? this.#news.old : this.playing && this.#state();
+      return news ? answer(news) : done();
+    }
 
     // The rest are orders. They need a device, and arrive a little later.
     const wanted = body?.device_ids?.[0] ?? query.device_id, device = this.devices.find((d) => (wanted ? d.id === wanted : d.is_active));
@@ -151,6 +159,7 @@ export class PretendSpotify {
       for (const other of this.devices) other.is_active = other === device;
       work();
     }, this.lag);
+    await new Promise((ready) => { setTimeout(ready, this.slow); });
     return done();
   }
 

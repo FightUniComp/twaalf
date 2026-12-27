@@ -8,7 +8,7 @@ https://fightunicomp.github.io/twaalf/
 
 Open the address in Safari, tap Share and then Add to Home Screen, with Open as Web App on. Twaalf then has its own icon and opens without the browser around it. It keeps its own sign-in and its own shelf, apart from the one in Safari.
 
-An iPhone puts Spotify to sleep when it has been quiet for a while, and only opening it wakes it up. Twaalf says so when it hears nothing: tap Open Spotify and come back, and the record starts by itself.
+An iPhone puts Spotify to sleep when it has been quiet for a while, and only opening it wakes it up. Twaalf says so when it hears nothing: tap Open Spotify, come back, and lower the needle again. When your first try never reached Spotify, the record starts by itself on your way back.
 
 It puts the page to sleep too, when the screen is locked or another app is in front, so Twaalf can't stop Autoplay there. Switch Autoplay off in the Spotify app to keep it quiet after the last track.
 
@@ -18,7 +18,11 @@ It doesn't. The page controls the Spotify app on your computer or phone through 
 
 It plays on the computer or phone that the page is open on. To play somewhere else, tap the name of the device and choose another one. Twaalf remembers that, and never moves to another device by itself.
 
+Spotify does not always tell that it is playing. So Twaalf starts the music once, when you lower the needle or press play, and never again by itself, because that would send a record that is already playing back to where you started. If it stays quiet, the page offers to lower the needle again, and then tries another way.
+
 Spotify's Autoplay goes on with other music after an album. The page stops it, so the page has to stay open until the end of the record.
+
+If something goes wrong, tap the name of the device and then Copy what Spotify said. That copies the last orders and Spotify's answers, for whoever looks after your Twaalf. It holds the names of your devices and of what you played, and nothing to sign in with.
 
 ## On a Sonos
 

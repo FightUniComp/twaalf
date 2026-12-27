@@ -34,7 +34,6 @@ function trouble({ status, reason, message }) {
   if (reason === 'access_denied') return 'You did not give access. Sign in again if you want to use Twaalf.';
   if (reason === 'state_mismatch') return 'Signing in was interrupted. Try once more.';
   if (reason === 'offline') return 'Spotify cannot be reached. Check your connection.';
-  if (reason === 'SILENT') return `Spotify stays silent on ${message}. Open it there and come back, then it starts by itself.`;
   if (reason === 'ASLEEP') return `Spotify is asleep on ${message}. Open it there and come back, then it starts by itself.`;
   if (reason === 'STILL_PLAYING') return 'Spotify keeps playing. Some speakers only listen to Spotify’s own app, so stop it there.';
   if (reason === 'PREMIUM_REQUIRED') return 'Spotify only allows this with Premium.';
@@ -43,9 +42,10 @@ function trouble({ status, reason, message }) {
   if (status === 403 && !message.startsWith('Player command failed')) return 'Spotify does not let this account use Twaalf yet. Ask the owner of Twaalf to add you.';
   return `Spotify said no: ${message.replace(/\.$/, '') || status}.`;
 }
-// The way out when nothing can be heard. Opens Spotify at what is on the turntable or in the tape player, to start it there if need be.
-const WayOut = () => (player.here ? html` <a href=${(player.current?.episode ?? player.current?.item)?.uri ?? 'spotify:'}>Open Spotify</a> or <a href="#/where">play somewhere else</a>.` : html` <a href="#/where">Play somewhere else</a>.`);
-const Trouble = ({ error }) => html`${trouble(error)}${(error.reason === 'SILENT' || [400, 404].includes(error.status) || error.status >= 500 || error.message.startsWith('Player command failed')) && html`<${WayOut} />`}`;
+// Opens Spotify at what is on the turntable or in the tape player, to start it there if need be.
+const OpenIt = ({ children }) => html`<a href=${(player.current?.episode ?? player.current?.item)?.uri ?? 'spotify:'}>${children}</a>`;
+const WayOut = () => (player.here ? html` <${OpenIt}>Open Spotify</${OpenIt}> or <a href="#/where">play somewhere else</a>.` : html` <a href="#/where">Play somewhere else</a>.`);
+const Trouble = ({ error }) => html`${trouble(error)}${([400, 404].includes(error.status) || error.message.startsWith('Player command failed')) && html`<${WayOut} />`}`;
 
 // ---- The shelf
 
@@ -235,7 +235,9 @@ function pickTrack(album, track) {
 }
 
 const Place = () => (player.device ? html`<a href="#/where">${player.device.name}</a>` : 'your Spotify app');
-const Playing = ({ rest }) => (player.slow ? html`Nothing to hear from <${Place} /> yet.<${WayOut} />` : html`Playing on <${Place} />. ${rest}`);
+const Playing = ({ rest }) => (player.unsure
+  ? html`Spotify does not tell whether it plays on <${Place} />. If it is quiet, ${player.here ? html`<${OpenIt}>open Spotify</${OpenIt}>` : 'open Spotify there'}, come back and <button class="plain" type="button" onClick=${() => player.again()}>${player.last === 'lp' ? 'lower the needle again' : 'press play again'}</button>.`
+  : html`Playing on <${Place} />. ${rest}`);
 const Ready = ({ children }) => html`${children} It will play on <${Place} />.`;
 
 function Album({ album }) {
@@ -325,6 +327,17 @@ async function lookAround() {
   draw();
 }
 
+// For when something goes wrong that can't be seen from the outside.
+async function copyDiary() {
+  try {
+    await navigator.clipboard.writeText([navigator.userAgent, ...spotify.diary].join('\n'));
+    state.note = 'Copied. Paste it in a message to whoever looks after your Twaalf.';
+  } catch {
+    state.note = 'This browser does not let Twaalf copy.';
+  }
+  draw();
+}
+
 function Where() {
   return html`<main tabindex="-1" class="sheet">
     <${Back} tab=${view.tab} />
@@ -334,6 +347,7 @@ function Where() {
       ${player.deaf.map((device) => html`<li class="row deaf"><span><strong>${device.name}</strong>Only listens to Spotify’s own app.</span></li>`)}</ul>
     ${state.note && html`<p role="status">${state.note}</p>`}
     <p><button class="plain" type="button" onClick=${lookAround}>Look again</button></p>
+    <p><button class="plain" type="button" onClick=${copyDiary}>Copy what Spotify said</button></p>
     <p><button class="plain" type="button" onClick=${() => { player.stop(); spotify.signOut(); location.hash = ''; draw(); }}>Sign out</button></p>
   </main>`;
 }
